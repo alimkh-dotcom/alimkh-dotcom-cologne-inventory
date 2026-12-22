@@ -1750,14 +1750,14 @@ export default function App() {
           <div className="rounded-2xl border border-dashed border-zinc-300 bg-white p-10 text-center">
             <div className="text-base font-bold text-zinc-900">No bottles yet</div>
             <div className="mx-auto mt-1 max-w-md text-sm text-zinc-500">
-              Add your first bottle, or load the starter collection imported from your spreadsheet (142 bottles with full notes).
+              Add your first bottle, or load the starter collection imported from your spreadsheet (152 bottles with full notes).
             </div>
             <div className="mt-4 flex justify-center gap-2">
               <Button variant="primary" icon={Plus} onClick={() => setAddModalOpen(true)}>
                 Add bottle
               </Button>
               <Button variant="secondary" icon={Sparkles} onClick={loadSeed}>
-                Load my 142-bottle collection
+                Load my 152-bottle collection
               </Button>
             </div>
           </div>
