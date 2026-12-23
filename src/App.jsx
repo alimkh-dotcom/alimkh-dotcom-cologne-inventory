@@ -8,6 +8,7 @@ import {
   LogOut,
   Pencil,
   Plus,
+  RefreshCw,
   Search,
   Sparkles,
   SprayCan,
@@ -384,7 +385,7 @@ function InstallToHomeScreenBanner() {
   );
 }
 
-function TopBar({ query, setQuery, onAdd, onExportCsv, onImportClick, onBackupJson, user, onSignOut, selectedCount = 0 }) {
+function TopBar({ query, setQuery, onAdd, onExportCsv, onImportClick, onBackupJson, onSyncSeed, user, onSignOut, selectedCount = 0 }) {
   const exportLabel = selectedCount > 0 ? `Export (${selectedCount})` : "Export";
   return (
     <div className="sticky top-0 z-20 border-b border-zinc-200 bg-white/90 backdrop-blur">
@@ -409,6 +410,9 @@ function TopBar({ query, setQuery, onAdd, onExportCsv, onImportClick, onBackupJs
             <Button variant="ghost" icon={Download} onClick={onBackupJson}>
               Backup JSON
             </Button>
+            <Button variant="ghost" icon={RefreshCw} onClick={onSyncSeed}>
+              Sync seed
+            </Button>
             <Button variant="secondary" icon={Plus} onClick={onAdd}>
               Add
             </Button>
@@ -430,6 +434,7 @@ function TopBar({ query, setQuery, onAdd, onExportCsv, onImportClick, onBackupJs
             <Button variant="ghost" icon={Download} onClick={onExportCsv}>
               {exportLabel}
             </Button>
+            <Button variant="ghost" icon={RefreshCw} onClick={onSyncSeed} />
             <Button variant="secondary" icon={Plus} onClick={onAdd}>
               Add
             </Button>
@@ -1292,6 +1297,7 @@ export default function App() {
   const [editFragrance, setEditFragrance] = useState(null);
   const [editBottle, setEditBottle] = useState(null);
   const [confirmDelete, setConfirmDelete] = useState({ open: false, kind: "", id: null, label: "" });
+  const [seedSync, setSeedSync] = useState({ open: false, fragrances: 0, bottles: 0 });
 
   const importInputRef = useRef(null);
 
@@ -1469,6 +1475,26 @@ export default function App() {
       fragrances: seedData.fragrances.map((f) => ({ ...f, createdAt: now, updatedAt: now })),
       bottles: seedData.bottles.map((b) => ({ ...b, createdAt: now, updatedAt: now })),
     }));
+  };
+
+  /* Merge seed entries missing from live data; never overwrites existing entries or wear logs */
+  const syncFromSeed = () => {
+    const now = Date.now();
+    const fragIds = new Set(data.fragrances.map((f) => f.id));
+    const bottleIds = new Set(data.bottles.map((b) => b.id));
+    const newFragrances = seedData.fragrances.filter((f) => !fragIds.has(f.id)).map((f) => ({ ...f, createdAt: now, updatedAt: now }));
+    const knownFragIds = new Set([...fragIds, ...newFragrances.map((f) => f.id)]);
+    const newBottles = seedData.bottles
+      .filter((b) => !bottleIds.has(b.id) && knownFragIds.has(b.fragranceId))
+      .map((b) => ({ ...b, createdAt: now, updatedAt: now }));
+    if (newFragrances.length || newBottles.length) {
+      setData((d) => ({
+        ...d,
+        fragrances: [...d.fragrances, ...newFragrances],
+        bottles: [...d.bottles, ...newBottles],
+      }));
+    }
+    setSeedSync({ open: true, fragrances: newFragrances.length, bottles: newBottles.length });
   };
 
   /* ─── Mutations ─── */
@@ -1942,6 +1968,7 @@ export default function App() {
         onExportCsv={exportCsv}
         onImportClick={openImport}
         onBackupJson={backupJson}
+        onSyncSeed={syncFromSeed}
         user={user}
         onSignOut={() => signOut(auth)}
         selectedCount={liveSelectedIds.size}
@@ -2150,6 +2177,31 @@ export default function App() {
       >
         <div className="text-sm text-zinc-700">
           You are about to delete <span className="font-semibold">{confirmDelete.label}</span>. This cannot be undone.
+        </div>
+      </Modal>
+
+      <Modal
+        open={seedSync.open}
+        title="Sync from seed"
+        onClose={() => setSeedSync({ open: false, fragrances: 0, bottles: 0 })}
+        footer={
+          <div className="flex items-center justify-end">
+            <Button variant="primary" icon={Check} onClick={() => setSeedSync({ open: false, fragrances: 0, bottles: 0 })}>
+              Done
+            </Button>
+          </div>
+        }
+      >
+        <div className="text-sm text-zinc-700">
+          {seedSync.fragrances || seedSync.bottles ? (
+            <>
+              Added <span className="font-semibold">{seedSync.fragrances}</span> fragrance{seedSync.fragrances === 1 ? "" : "s"} and{" "}
+              <span className="font-semibold">{seedSync.bottles}</span> bottle{seedSync.bottles === 1 ? "" : "s"} from the seed collection.
+              Existing entries and wear logs were not touched.
+            </>
+          ) : (
+            <>Already up to date — your inventory has every entry from the seed collection.</>
+          )}
         </div>
       </Modal>
     </div>
