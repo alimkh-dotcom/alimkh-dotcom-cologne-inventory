@@ -10,7 +10,14 @@ async function callGemini(prompt, retries = 3) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: { temperature: 0.1, maxOutputTokens: 1024 },
+        generationConfig: {
+          temperature: 0.1,
+          // Thinking models spend reasoning tokens from this same budget, so it
+          // must be far larger than the visible JSON answer.
+          maxOutputTokens: 8192,
+          // Force a machine-readable JSON answer instead of prose/markdown.
+          responseMimeType: "application/json",
+        },
       }),
     });
 
@@ -25,6 +32,31 @@ async function callGemini(prompt, retries = 3) {
     }
 
     return await response.json();
+  }
+}
+
+export function extractJson(result) {
+  const candidate = result?.candidates?.[0];
+  const parts = candidate?.content?.parts || [];
+  const text = parts
+    .filter((p) => typeof p?.text === "string" && !p.thought)
+    .map((p) => p.text)
+    .join("")
+    .replace(/^```(?:json)?\s*/i, "")
+    .replace(/\s*```\s*$/, "");
+
+  const jsonMatch = text.match(/\{[\s\S]*\}/);
+  if (!jsonMatch) {
+    const reason = candidate?.finishReason || "no candidate";
+    const preview = text.trim().slice(0, 120);
+    throw new Error(
+      `Could not parse AI response (finishReason: ${reason}${preview ? `, got: "${preview}"` : ", empty text"})`
+    );
+  }
+  try {
+    return JSON.parse(jsonMatch[0]);
+  } catch {
+    throw new Error(`Could not parse AI response (invalid JSON, got: "${jsonMatch[0].slice(0, 120)}")`);
   }
 }
 
@@ -61,14 +93,7 @@ Return ONLY the JSON, no markdown, no explanation.`;
 
   try {
     const result = await callGemini(prompt);
-    const text = result?.candidates?.[0]?.content?.parts?.[0]?.text || "";
-
-    const jsonMatch = text.match(/\{[\s\S]*\}/);
-    if (!jsonMatch) {
-      return res.status(500).json({ ok: false, error: "Could not parse AI response" });
-    }
-
-    const data = JSON.parse(jsonMatch[0]);
+    const data = extractJson(result);
     return res.status(200).json({ ok: true, data });
   } catch (e) {
     console.error("Autofill error:", e);
